@@ -70,7 +70,7 @@ echo "DB=$DB  LOG=$LOG"
 RC=$?
 
 # What counts as a problem. Ignore known-noise warnings from core/env.
-PROBLEMS=$(grep -nE " (ERROR|CRITICAL) |Traceback|Unknown directives|incompatible version|not installable|Some modules are not loaded|invalid addons directory '$ADDONS|FAIL:|ERROR:|[1-9][0-9]* failed, |, [1-9][0-9]* error\(s\)|skipped.*(websocket|Chrome|browser)|websocket-client module is not installed|Chrome.*not found|Failed to load|ParseError|ValidationError|Element .* cannot be located|error occurred while compiling the bundle" "$LOG" \
+PROBLEMS=$(grep -nE " (ERROR|CRITICAL) |Traceback|Unknown directives|incompatible version|not installable|Some modules are not loaded|invalid addons directory '$ADDONS|FAIL:|ERROR:|[1-9][0-9]* failed, |, [1-9][0-9]* error\(s\)|skipped.*(websocket|[Cc]hrome|browser)|Chrome headless failed to start|websocket-client module is not installed|Chrome.*not found|Failed to load|ParseError|ValidationError|Element .* cannot be located|error occurred while compiling the bundle" "$LOG" \
     | grep -vE "odoo20_custom_addons.*invalid addons directory" \
     | python3 -c "
 import re, sys

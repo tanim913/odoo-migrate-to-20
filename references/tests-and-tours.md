@@ -220,6 +220,12 @@ Require a nonzero final test count, the intended test-method start markers, and
 actual `Open ... in browser` or tour execution markers. Core formats the counts
 in `odoo/tests/result.py` and selects module tests during loading.
 
+**Chrome that does not start is a skip, not a failure**: Odoo logs "Chrome headless failed to start" and
+the run ends with 0 failed. `install_test.sh` reports it as a problem. One cause that leaves an empty
+Chrome log: a long `TMPDIR` (seen with 61 characters: every start failed, and every start worked with
+the default). Run with a short one (`TMPDIR=/tmp`). Count the pages that were opened
+(`grep -c 'Open ".*" in browser' <log>`) and put the number in the report.
+
 Addons that only inherit other addons' forms can have no menus or public routes
 of their own. Generated clickbot coverage may then open no relevant page. Create
 explicit temporary window actions for the inherited provider/model/wizard views
@@ -272,6 +278,16 @@ check script on a fresh database and in more than one order before trusting it.
   files in another order. A wrapper class that only inherits a test method of `test_js.py` selects 0
   tests: redeclare the method.
 - **`-u` runs only the tests of updated addons**: update earlier test addons explicitly.
+- **Run checks as the user who will do it, not as the superuser.** `odoo-bin shell` is user 1 with all
+  rights: there a dialog got its related fields from a `default_*` value whose field was missing in the
+  view, and an administrator in the browser got an empty dialog (17 and 20 alike). Use
+  `env(user=<id>, su=False)`, and for the real result open the form in a browser.
+- **Requests from threads or a second browser need `with self.allow_requests():`** (`HttpCase`); without
+  it the test server refuses them.
+- **Code that skips work in tests** reads `odoo.modules.module.current_test` (python-orm.md).
+- **Use the Odoo 20 revision of the target server.** The 20.0 branch still changes: copies of core
+  templates and xpaths that pass on an older checkout break on a newer one. Compare
+  `git -C $ODOO20_SERVER log -1` with the server before the final run.
 - **Assert the database, not the cache:** `env.flush_all()` / `invalidate_all()` before checking
   stored computes or the effect of raw SQL.
 - **Edge cases in flow tests:** zero quantity, negative amounts, another company, a deleted related

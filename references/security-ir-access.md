@@ -129,6 +129,21 @@ stops with `null value in column "operation"`. `scan.py` rule `ir-access-operati
   module needs it, and note that old versions stored implied memberships per user (the data upgrade
   must review those users).
 
+## Reading and writing through relations (silent on reads)
+
+- **A one2many or many2many to records the user may not read is empty.** 17 raised an AccessError,
+  20 returns an empty recordset without any message, so `if not partner.sale_order_ids:` takes the
+  wrong branch. Read such a relation with `sudo()` in server code, and test the method as the least
+  privileged user that reaches it.
+- **Writing a many2many needs read access to the target model.** 17 allowed it; 20 raises
+  "Failed to write field ...". Grant `r`, or write that field with `sudo()` after checking the ids.
+- **Core fields got `groups`**: e.g. `stock.picking.production_ids` is only for `mrp.group_mrp_user`.
+  Server code that runs for other users reads them with `sudo()`.
+- **A grant without a domain on `mail.activity` (or another model whose access follows its document)
+  opens every record.** Its core access goes through the document; a row `...,mail.activity,<group>,crud,`
+  is OR-ed to it, so the group reads the activities of documents it cannot open. On 17 the same ACL
+  line gave nothing extra. Drop the row, or give it a domain.
+
 ## Domain fields
 
 - **Fields used in an `ir.access` domain must be stored or have a `search=` method**; a converted

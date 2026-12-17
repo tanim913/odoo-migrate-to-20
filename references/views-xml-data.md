@@ -64,6 +64,8 @@ position.
 - **An inherit placed between a core `t-if` and its `t-else`/`t-elif` breaks the page at render**
   ("t-elif directive must be preceded by t-if"); install and xpath checks pass. Check with
   `scripts/qweb_if_chain_check.py`; anchor the xpath elsewhere.
+- **An xpath on a position (`td[last()]`, `div[3]`) can pass the install and change the wrong
+  node.** Core lists get columns between versions: anchor on a name, and open the page once.
 - **`ir.actions.act_window` `target='inline'` is removed:** use `'current'` (install blocker; scan
   `action-target-inline`).
 - **Partner form:** the VAT field sits in a one-line `div name="identifiers"`; an xpath `after` the

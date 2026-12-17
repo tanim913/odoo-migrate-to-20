@@ -372,3 +372,45 @@ detected. If `scan.py` could have caught it, add a rule there too.
   `purchase.order.line` uses `uom_id` in 20 (the reference said `product_uom_id`, true only in 19).
 - **New script `qweb_if_chain_check.py`** and a `doctor.sh` check for `rl-renderPM` (Odoo pins it for
   win32 only; barcode images in reports fail without it).
+
+## 2026-10-16…12-17: two months of catch-up ports, upgrades and user testing on 20 (142 commits)
+
+The migration was "done" in October; these points appeared while the old version kept moving and
+people used the new one. Each was checked on clean Odoo 17 and 20 databases next to each other.
+
+- **The quiet ones cost the most.** Nothing failed on install or in the tests: mail templates with their
+  own recipients wrote to the customer (`use_default_to`), a one2many the user may not read came back
+  empty instead of raising, a subsidiary's commercial partner became the group, `sequence_code == 'IN'`
+  was never true, customers stopped following their orders, a patched core method was never called, a
+  commit guard for tests was always off. See "Same name, other meaning" in field-model-renames.md,
+  security-ir-access.md, qweb-reports-mail.md, python-orm.md.
+- **Later commits are merged, not migrated again.** A three-way merge per file settled half to two thirds
+  of the changed files; the rest were manifests, files rewritten for 20 and access files. New
+  `scripts/catchup.py`, workflow in `catch-up-and-upgrade.md`. Tested by replaying two real ports.
+- **Clean merges are still old code**: lines git merged without a conflict brought back `uom.rounding` and
+  `product_uom`. Scan every touched module again.
+- **Two methods, one URL**: a form route kept from 17 sat on a URL that 20 core now uses for the cart;
+  the cart's Remove button failed although every test of the module passed (scan `route-shadow`).
+- **`auth='none'` writes** fail only with a replica, `--dev=replica` or in tests: say so, instead of
+  "they always fail" (controllers-http.md).
+- **An existing database is its own test**: `noupdate` records, a base view against its stored old
+  child, migration folders that still carry a 17 version, installed test addons off the path.
+- **Check the old version before writing "Odoo 20 does X".** Several supposed 20 changes turned out to
+  be the same on 17 (a dialog without its defaults, `t-field` on a `<td>`, writing a company-dependent
+  field for a foreign company): those are bugs of the module on both versions, and the owner of the old
+  code should hear about them.
+- **A check as superuser proves little**: the shell showed a filled dialog, the administrator in the
+  browser an empty one (tests-and-tours.md).
+- **Correction:** Odoo's Bootstrap variables have no `bs-` prefix (`var(--primary)`); this skill said
+  `var(--bs-primary)`.
+- **The test script called a run CLEAN in which Chrome never started** (Odoo skips such tests, and the
+  script only looked for another spelling). Found by counting the pages that were opened; that count
+  belongs in every report. `install_test.sh` now fails on it.
+- Scanner: comments at the end of a line and docstrings are no longer searched (notes such as
+  "Odoo 17: lot_producing_id" were reported in migrated code).
+- Scanner: new rules `model-missing`, `monkeypatch-gone`, `route-shadow`, `route-none-readonly`,
+  `mail-template-default-to`, `uom-rounding`, `renamed-lot-producing`, `binary-domain`,
+  `thread-testing`, `escape-psql`, `qweb-tfield-tag`, `pdfjs-classic-script`. Run on all 1,580 core and
+  enterprise modules of 20: 29 hits, each one a real leftover in core (removed models in demo data and
+  old code paths, 18 templates that lose their recipients), no false alarm. Two ideas were dropped
+  because core itself broke them: `--bs-*` in SCSS and comparisons with `sequence_code`.

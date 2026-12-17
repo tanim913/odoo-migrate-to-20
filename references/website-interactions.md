@@ -138,6 +138,12 @@ Gone: `web.assets_common`, `web_editor.*`, `website.assets_wysiwyg_inside`,
 - Date fields filled by your own picker Interaction: also set `defaultValue`, so `form.reset()`
   keeps them.
 
+## The first paint comes from the server
+
+Interactions of public pages start only after the lazy bundle is loaded. A block that JavaScript used
+to hide at start is visible until then, and clicks in between do nothing. Render the first state in
+the template (`d-none`, `disabled`, the selected tab) and let the Interaction only change it.
+
 ## Website form, signup and rendering details (20)
 
 - **Always-hidden form fields use `s_website_form_dnone`, not `d-none`.** The form Interaction sets

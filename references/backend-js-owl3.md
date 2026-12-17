@@ -147,6 +147,12 @@ re-renders its rows (sorting, paging, edition) and drops direct DOM edits. `onWi
 still exists in Owl 3 (core `relational_utils.js` uses it); a widget that reacted to every props
 update (e.g. a notification) should remember what it already did for the record.
 
+### pdf.js is an ES module
+
+`/web/static/lib/pdfjs/build/pdf.js` is loaded with `loadJS(url, { type: "module" })`
+(`web/static/src/core/utils/pdfjs.js`). A classic `<script src="...pdf.js">` in a template throws, and
+`window.pdfjsLib` exists only after the module has run. scan `pdfjs-classic-script`.
+
 ## 4. Assets
 
 - A manifest `qweb` key is **ignored** (since 15). Move its entries into `assets` →

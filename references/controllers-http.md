@@ -74,8 +74,19 @@ token. Links already sent without a token stop working: redirect them to the sta
 
 ## More route and session changes (hit in practice)
 
-- **`auth='none'` routes are read-only by default** (`readonly` defaults to `auth == 'none'`,
-  `odoo/http/routing_map.py`): a POST endpoint that writes needs `readonly=False`.
+- **An `auth='none'` route that writes needs `readonly=False`** (`readonly` defaults to
+  `auth == 'none'`, `odoo/http/routing_map.py`). The cursor is really read-only only when the server
+  has a database replica (`db_replica_host`), runs with `--dev=replica`, or runs tests, so the route
+  works on a normal developer server and fails elsewhere. Odoo retries the request with a read/write
+  cursor when the error reaches it; a broad `except` in the route swallows it, and the request ends
+  in a 500 or is lost. Checked on a running server in both modes. Test with `--dev=replica`.
+  scan `route-none-readonly`.
+- **A custom URL that Odoo 20 also serves: only one of the two methods ever answers.**
+  `/shop/cart/update` was a form post on 17 and is the JSON route of the cart on 20. Checked: an old
+  method in a class that extends portal's `CustomerPortal` is registered before website_sale, so the
+  cart's quantity buttons and Remove get a 400; in a plain `http.Controller` the core route wins and
+  the custom form gets a 415. Give the method its own URL, or override the core method under its
+  core name. scan `route-shadow`.
 - **`request.session.logout()` is gone:** `from odoo.http.session import logout;
   logout(request.session, keep_db=True)` (scan `session-logout`).
 - **Every sudo helper reachable over RPC carries `@api.private`**, not only token helpers.

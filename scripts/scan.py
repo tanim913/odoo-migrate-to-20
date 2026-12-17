@@ -71,6 +71,16 @@ RULES = [
      "removed in 20 -> _cron_post_process / _post_process / tx._try_post_process()", "python-orm.md", ""),
     ("payment-compatible-api", "python", "BLOCKER", [PY], "any", r"\b_get_compatible_(payment_methods|providers)\(",
      "removed in 20 -> payment.provider._find_available_payment_methods / _find_available_providers / _find_available_tokens", "python-orm.md", ""),
+    ("uom-rounding", "renames", "RUNTIME", [PY, XML], "any", r"\b\w*uom\w*\.rounding\b",
+     "uom.uom.rounding removed in 20 -> uom.compare(a, b) / uom.is_zero(a) / uom.round(a) ('Product Unit' precision)", "field-model-renames.md", ""),
+    ("renamed-lot-producing", "renames", "BLOCKER", [PY, XML, JS], "any", r"\blot_producing_id\b",
+     "mrp.production.lot_producing_id -> lot_producing_ids (Many2many)", "field-model-renames.md", ""),
+    ("binary-domain", "python", "RUNTIME", [PY], "any", r"^\s*\w*domain\w*\s*=\s*fields\.Binary\(",
+     "a computed domain in a Binary field raises TypeError in 20 ('use BinaryValue instead of list') -> fields.Json", "python-orm.md", ""),
+    ("escape-psql", "python", "WARN", [PY], "any", r"\bescape_psql\b", "deprecated in 20 -> odoo.tools.sql.escape_like_value", "python-orm.md", ""),
+    ("thread-testing", "python", "SILENT", [PY], "any", r"[tT]hread\(\)[^\n]*\btesting\b",
+     "the thread has no 'testing' attribute in 20: getattr(..., 'testing', False) is always False, so a guarded commit runs in tests "
+     "-> odoo.modules.module.current_test", "python-orm.md", ""),
     ("message-post-with", "python", "RUNTIME", [PY], "any", r"message_post_with_(view|template)\(", "-> message_post_with_source", "python-orm.md", ""),
     ("track-hooks", "python", "SILENT", [PY], "any", r"def _track_(subtype|template)\(", "renamed: _track_log_get_default_subtype / _track_template_parameters", "python-orm.md", ""),
     ("test-classes", "python", "BLOCKER", [PY], "any", r"\b(SavepointCase|SingleTransactionCase)\b", "removed test base class -> TransactionCase", "python-orm.md", ""),
@@ -215,6 +225,8 @@ RULES = [
     ("bs4-classes", "scss", "WARN", [XML, JS, SCSS], "any", r"data-(toggle|target|dismiss|ride|slide)=|\b(ml|mr|pl|pr)-(sm-|md-|lg-|xl-)?[0-5]\b|\bfloat-(left|right)\b|\btext-(left|right)\b|\bform-group\b|\bcustom-(select|control|checkbox)\b|\bbadge-(primary|secondary|success|danger|warning|info|light|dark|pill)\b|\bsr-only\b|\bbtn-block\b|\bno-gutters\b|\bfont-weight-\w+|\bform-row\b|\bjumbotron\b|\bcard-deck\b",
      "Bootstrap 4 class/attribute", "scss-bootstrap-icons.md", ""),
     ("fa-icons", "scss", "WARN", [XML, JS, SCSS, PY], "any", r"\bfa fa-[\w-]+|icon=\"fa-[\w-]+\"|['\"]fa-[\w-]+['\"]", "Font Awesome removed in 20 -> oi/Material Symbols", "scss-bootstrap-icons.md", ""),
+    ("pdfjs-classic-script", "backend-js", "RUNTIME", [XML, JS], "any", r"<script(?![^>]*type=.module)[^>]*web/static/lib/pdfjs",
+     "pdf.js is an ES module in 20: type=\"module\", and use window.pdfjsLib only after it has loaded", "backend-js-owl3.md", ""),
     ("scss-removed-vars", "scss", "BLOCKER", [SCSS], "any", r"\$o-social-colors", "SCSS variable removed in 20", "scss-bootstrap-icons.md", ""),
 ]
 
@@ -618,6 +630,7 @@ def misc_checks(module: Path):
                         "an invalid value is inserted as NULL and the install fails", "security-ir-access.md")
         elif path.suffix == ".xml" and path.relative_to(module).parts[0] != "static":
             findings += _qweb_xml_checks(module, path)
+            findings += _mail_template_checks(module, path)
         elif path.suffix == ".py":
             text = path.read_text(errors="replace")
             findings += _binary_bytes_checks(module, path, text)
@@ -678,6 +691,11 @@ def _qweb_xml_checks(module, path):
         # client-side (Owl) templates of backend views (kanban <templates>, list/form archs) accept t-key
         if any(a.tag in ("templates", "kanban", "list", "form") for a in el.iterancestors() if isinstance(a.tag, str)):
             continue
+        if "t-field" in el.attrib and el.tag in ("table", "tbody", "thead", "tfoot", "tr", "td", "li", "ul", "ol", "dl", "dt", "dd"):
+            findings.append(_finding(module, path, el.sourceline, etree.tostring(el).decode()[:160].split("\n")[0],
+                                     "qweb-tfield-tag", "qweb", "RUNTIME",
+                                     f"t-field on <{el.tag}> fails when the template is rendered: put a <span t-field=...> inside it",
+                                     "qweb-reports-mail.md"))
         for attr in ("t-key", "t-nocache"):
             if attr in el.attrib:
                 findings.append(_finding(module, path, el.sourceline, etree.tostring(el).decode()[:160].split("\n")[0],
@@ -706,6 +724,200 @@ def _qweb_xml_checks(module, path):
                                              "called in its body does not see it and the page loses its breadcrumbs "
                                              "(19.1 t-call conversion) -> pass it to the searchbar call too, as core does",
                                              "qweb-reports-mail.md"))
+    return findings
+
+
+def _mail_template_checks(module, path):
+    """mail.template data that set recipients: use_default_to defaults to True in 20 and ignores them."""
+    from lxml import etree
+    findings = []
+    try:
+        root = etree.parse(str(path)).getroot()
+    except (etree.XMLSyntaxError, OSError):
+        return findings
+    for rec in root.iter("record"):
+        if rec.get("model") != "mail.template":
+            continue
+        fields = {f.get("name"): f for f in rec.iter("field")}
+        given = [n for n in ("email_to", "partner_to") if n in fields and (fields[n].text or fields[n].get("eval") or "").strip() not in ("", "False")]
+        if given and "use_default_to" not in fields:
+            findings.append(_finding(module, path, rec.sourceline, f'<record id="{rec.get("id")}" model="mail.template">',
+                                     "mail-template-default-to", "qweb", "SILENT",
+                                     f"use_default_to defaults to True in 20 and ignores {' / '.join(given)}: add "
+                                     '<field name="use_default_to" eval="False"/>', "qweb-reports-mail.md"))
+    return findings
+
+
+def _core_lines(pattern, *globs):
+    """Lines of Odoo 20 core/enterprise that match (grep -E), without file names."""
+    import subprocess
+    if not CORE_PY_DIRS:
+        return []
+    return subprocess.run(["grep", "-rhE", *(f"--include={g}" for g in globs), pattern, *map(str, CORE_PY_DIRS)],
+                          capture_output=True, text=True).stdout.splitlines()
+
+
+_MODEL_NAME_RX = re.compile(r"""\b_name\s*(?::\s*\w+\s*)?=\s*(?:_\w+\s*=\s*)?['"]([a-z][\w.]*)['"]""")
+_CORE_MODELS = None
+_SIBLING_MODELS = {}
+
+
+def _known_models(module: Path):
+    """Model names defined in Odoo 20 and in the custom modules next to this one."""
+    global _CORE_MODELS
+    if _CORE_MODELS is None:
+        _CORE_MODELS = {m for line in _core_lines(r"\b_name\s*(:\s*\w+\s*)?=", "*.py") for m in _MODEL_NAME_RX.findall(line)}
+    key = str(module.parent)
+    if key not in _SIBLING_MODELS:
+        _SIBLING_MODELS[key] = {m for p in module.parent.glob("*/**/*.py") if "__pycache__" not in p.parts
+                                for m in _MODEL_NAME_RX.findall(p.read_text(errors="replace"))}
+    return _CORE_MODELS | _SIBLING_MODELS[key]
+
+
+def model_missing_checks(module: Path):
+    """Models this module uses that neither Odoo 20 nor a custom module defines (removed or merged in 20)."""
+    if not CORE_PY_DIRS:
+        return []
+    known, findings = _known_models(module), []
+
+    def check(path, line, text, model, sev):
+        # only names of the form a.b: a single word is too often something else
+        if re.fullmatch(r"[a-z_]\w*(\.\w+)+", model) and model not in known:
+            findings.append(_finding(module, path, line, text, "model-missing", "renames", sev,
+                                     f"model '{model}' does not exist in Odoo 20 (removed or merged into another model): "
+                                     "find its replacement, or the module that has to be migrated first", "field-model-renames.md"))
+
+    for path in sorted(module.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        text = path.read_text(errors="replace")
+        lines = text.splitlines()
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "_inherit" for t in node.targets):
+                names = node.value.elts if isinstance(node.value, (ast.List, ast.Tuple)) else [node.value]
+                sev = "BLOCKER"
+            elif isinstance(node, ast.Subscript) and (getattr(node.value, "attr", "") == "env" or getattr(node.value, "id", "") == "env"):
+                names, sev = [node.slice], "RUNTIME"
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("Many2one", "One2many", "Many2many") \
+                    and getattr(node.func.value, "id", "") == "fields":
+                names = node.args[:1] + [k.value for k in node.keywords if k.arg == "comodel_name"]
+                sev = "BLOCKER"
+            else:
+                continue
+            for n in names:
+                if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                    check(path, n.lineno, lines[n.lineno - 1], n.value, sev)
+    from lxml import etree
+    for path in sorted(module.rglob("*.xml")):
+        if path.relative_to(module).parts[0] == "static":
+            continue
+        try:
+            root = etree.parse(str(path)).getroot()
+        except (etree.XMLSyntaxError, OSError):
+            continue
+        for rec in root.iter("record"):
+            check(path, rec.sourceline, f'<record id="{rec.get("id")}" model="{rec.get("model")}">', rec.get("model") or "", "BLOCKER")
+            for f in rec.iterchildren("field"):
+                if f.get("name") in ("model", "res_model") and (f.text or "").strip():
+                    check(path, f.sourceline, f'<field name="{f.get("name")}">{f.text.strip()}</field>', f.text.strip(), "BLOCKER")
+    return findings
+
+
+def _imported_names(tree):
+    """local name -> (module, original name) of the `from x import y as z` lines."""
+    return {a.asname or a.name: (n.module, a.name) for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom) and n.module and not n.level for a in n.names}
+
+
+def monkeypatch_checks(module: Path):
+    """CoreClass.method = my_function where Odoo 20 does not know the method any more: the patch never runs."""
+    import subprocess
+    findings = []
+    for path in sorted(module.rglob("*.py")):
+        if "__pycache__" in path.parts or "tests" in path.parts or not CORE_PY_DIRS:
+            continue
+        try:
+            tree = ast.parse(path.read_text(errors="replace"))
+        except SyntaxError:
+            continue
+        imported = _imported_names(tree)
+        for node in tree.body:
+            if not (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Attribute) and isinstance(node.value, (ast.Name, ast.Lambda))):
+                continue
+            cls, attr = getattr(node.targets[0].value, "id", ""), node.targets[0].attr
+            mod = imported.get(cls, ("",))[0]
+            if not mod.startswith("odoo.") or (mod.startswith("odoo.addons.") and (module.parent / mod.split(".")[2]).is_dir()):
+                continue  # not core code
+            if not subprocess.run(["grep", "-rlwF", "-m1", "--include=*.py", attr, *map(str, CORE_PY_DIRS)], capture_output=True, text=True).stdout:
+                findings.append(_finding(module, path, node.lineno, f"{cls}.{attr} = ...", "monkeypatch-gone", "python", "SILENT",
+                                         f"Odoo 20 never uses '{attr}': this patch of {cls} raises nothing and never runs -> "
+                                         "override the method that replaced it (_inherit or a controller subclass)", "python-orm.md"))
+    return findings
+
+
+def _routes(path: Path):
+    """(url, class, method, type, auth, has readonly, function node) of every @route in the file."""
+    try:
+        text = path.read_text(errors="replace")
+        if "route(" not in text:
+            return
+        tree = ast.parse(text)
+    except (SyntaxError, OSError):
+        return
+    for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+        for fn in [n for n in cls.body if isinstance(n, ast.FunctionDef)]:
+            for dec in fn.decorator_list:
+                if not (isinstance(dec, ast.Call) and getattr(dec.func, "attr", getattr(dec.func, "id", "")) == "route"):
+                    continue
+                kw = {k.arg: k.value for k in dec.keywords}
+                urls = [a for a in [*dec.args, kw.get("route")] if a is not None]
+                urls = [e for a in urls for e in (a.elts if isinstance(a, (ast.List, ast.Tuple)) else [a])]
+                for url in urls or [None]:
+                    if url is None or isinstance(url, ast.Constant) and isinstance(url.value, str):
+                        yield (url.value if url else None, cls.name, fn.name, getattr(kw.get("type"), "value", None),
+                               getattr(kw.get("auth"), "value", None), "readonly" in kw, fn)
+
+
+_CORE_ROUTES = None
+
+
+def _core_routes():
+    """url -> [(addon, class, method, type)] for the controllers of Odoo 20."""
+    global _CORE_ROUTES
+    if _CORE_ROUTES is None:
+        _CORE_ROUTES = {}
+        for root in CORE20_ADDONS:
+            for path in root.glob("*/controllers/**/*.py"):
+                for url, cls, method, rtype, *_rest in _routes(path):
+                    if url:
+                        _CORE_ROUTES.setdefault(url, []).append((path.relative_to(root).parts[0], cls, method, rtype))
+    return _CORE_ROUTES
+
+
+def route_checks(module: Path):
+    """URLs that Odoo 20 core owns but this module serves without overriding the core method, and
+    auth='none' routes that write without readonly=False."""
+    findings = []
+    for path in sorted(module.rglob("*.py")):
+        if "__pycache__" in path.parts or "tests" in path.parts:
+            continue
+        for url, _cls, method, _rtype, auth, has_readonly, fn in _routes(path):
+            core = [c for c in _core_routes().get(url, ()) if c[0] != module.name] if url else []
+            if core and all(c[2] != method for c in core):  # an override keeps the method name
+                addon, ccls, cmethod, ctype = core[0]
+                findings.append(_finding(module, path, fn.lineno, f"@route('{url}') def {method}", "route-shadow", "controllers", "SILENT",
+                                         f"Odoo 20 serves {url} in {addon} {ccls}.{cmethod} (type {ctype or 'http'}) and this method does not "
+                                         "override it: only one of the two answers -> give it its own URL, or override the core method",
+                                         "controllers-http.md"))
+            if auth == "none" and not has_readonly and "env" in {getattr(n, "attr", "") for n in ast.walk(fn)} and any(
+                    isinstance(n, ast.Call) and getattr(n.func, "attr", "") in ("create", "write", "unlink") for n in ast.walk(fn)):
+                findings.append(_finding(module, path, fn.lineno, f"auth='none' def {method}", "route-none-readonly", "controllers", "WARN",
+                                         "auth='none' routes are readonly unless told otherwise: with a database replica (and in tests) "
+                                         "the write fails, and a broad except hides the retry -> readonly=False", "controllers-http.md"))
     return findings
 
 
@@ -1321,7 +1533,8 @@ def scan(module: Path, area=None):
     findings = (manifest_checks(module) + python_import_checks(module) + py_odoo_import_checks(module)
                 + js_import_checks(module) + tour_checks(module)
                 + override_signature_checks(module) + xmlid_checks(module) + identity_checked_calls(module)
-                + misc_checks(module) + class_structure_checks(module))
+                + misc_checks(module) + class_structure_checks(module) + model_missing_checks(module)
+                + monkeypatch_checks(module) + route_checks(module))
     compiled = [(r, re.compile(r[5], re.M)) for r in RULES]
     for path in iter_files(module):
         kind = file_kind(path)
@@ -1333,8 +1546,8 @@ def scan(module: Path, area=None):
             continue
         if path.suffix == ".xml":  # commented-out markup is not code: blank it, keeping offsets/line numbers
             content = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), content, flags=re.S)
-        elif path.suffix == ".py":  # same for commented-out Python lines
-            content = re.sub(r"(?m)^[ \t]*#.*$", lambda m: " " * len(m.group(0)), content)
+        elif path.suffix == ".py":  # same for Python comments and docstrings
+            content = _blank_py_comments(content)
         elif path.suffix == ".js":  # and for JS comments: whole-line // comments and /* ... */ blocks
             content = re.sub(r"(?m)^[ \t]*//.*$", lambda m: " " * len(m.group(0)), content)
             content = re.sub(r"(?m)^[ \t]*/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), content, flags=re.S)
@@ -1351,7 +1564,8 @@ def scan(module: Path, area=None):
             if rid == "acl-csv" and path.name != "ir.model.access.csv":
                 continue
             for m in rx.finditer(content):
-                lineno = bisect.bisect_right(line_starts, m.start())
+                # ^\s* may start on the blank lines above: report the line of the first real character
+                lineno = bisect.bisect_right(line_starts, m.start() + len(m.group(0)) - len(m.group(0).lstrip()))
                 line = lines[lineno - 1].strip() if lineno - 1 < len(lines) else ""
                 findings.append(dict(rule=rid, area=rarea, severity=sev, file=str(rel), line=lineno,
                                      text=line[:160], message=msg, ref=ref, auto=auto))
@@ -1363,6 +1577,26 @@ def scan(module: Path, area=None):
         findings = [f for f in findings if f["area"] == area]
     findings.sort(key=lambda f: (SEVERITY_ORDER[f["severity"]], f["area"], f["file"], f["line"]))
     return findings
+
+
+def _blank_py_comments(text):
+    """The text with comments and docstrings replaced by spaces, offsets and line numbers kept."""
+    import io
+    import tokenize
+    starts = [0] + [m.end() for m in re.finditer(r"\n", text)]
+    out, at_start = text, True  # at_start: the next token begins a statement
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(text, newline="").readline))
+    except (tokenize.TokenError, SyntaxError):  # e.g. Python 2 code
+        return re.sub(r"(?m)^[ \t]*#.*$", lambda m: " " * len(m.group(0)), text)
+    for tok, after in zip(tokens, tokens[1:] + [None]):
+        docstring = tok.type == tokenize.STRING and at_start and after and after.type in (tokenize.NEWLINE, tokenize.COMMENT)
+        if tok.type == tokenize.COMMENT or docstring:
+            a, b = starts[tok.start[0] - 1] + tok.start[1], starts[tok.end[0] - 1] + tok.end[1]
+            out = out[:a] + re.sub(r"[^\r\n]", " ", out[a:b]) + out[b:]
+        if tok.type not in (tokenize.COMMENT, tokenize.NL):
+            at_start = tok.type in (tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT)
+    return out
 
 
 def fix_tesc(module: Path):

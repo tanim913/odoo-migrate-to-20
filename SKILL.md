@@ -11,12 +11,13 @@ description: >
   per-area subagents, then loops install + headless-browser smoke tests and flow tours on a throwaway
   database until clean, and finishes with a code review.
   Use when the user says "migrate <module> to 20", "make it installable on Odoo 20", "port to v20",
-  "upgrade module from 16/17/18 to 20", or invokes /odoo-migrate-to-20.
+  "upgrade module from 16/17/18 to 20", "bring the latest 17 commits to 20", or invokes
+  /odoo-migrate-to-20.
 compatibility: >-
   Agent-neutral (Agent Skills format). Needs a shell with bash, python3, git and rsync; an Odoo 20
   checkout with a Python 3.12+ venv; PostgreSQL 16+. Chrome/Chromium for browser tests.
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
   odoo-target: "20.0"
   odoo-sources: "14.0-19.0"
 ---
@@ -80,6 +81,7 @@ Knowledge files:
 | `website-sale-portal.md` | website_sale overrides, cart routes, portal home |
 | `scss-bootstrap-icons.md` | Bootstrap 4 classes, Font Awesome icons, SCSS |
 | `tests-and-tours.md` | `tests/`, `static/tests/`, tours; writing the smoke flow tour; reading browser test failures |
+| `catch-up-and-upgrade.md` | the module is already migrated and the old version got new commits; updating a database that already runs on 20 |
 
 Odoo ships its own guideline skills in `$ODOO20_SERVER/skills/` (`odoo-guidelines`,
 `odoo-web-guidelines`, `odoo-security`, `odoo-review`). Use them for house style and the final
@@ -105,6 +107,10 @@ review: through your agent's skill mechanism if they are installed, or by readin
   project, changes the user's environment. Say what you install.
 
 ## Workflow
+
+**Already migrated, and the old version got new commits?** Don't start over: follow
+`references/catch-up-and-upgrade.md` (`scripts/catchup.py` merges the commits into the 20 code), then
+steps 3, 5, 6 and 7 for the modules it touched.
 
 ### 0. Inputs and plan
 
@@ -186,6 +192,9 @@ Beyond regexes, the scanner:
   steps that relied on the pre-18 implicit click;
 - compares every override of a core method with its Odoo 20 signature;
 - checks every external xmlid the module references against Odoo 20;
+- checks every model name used in Python and XML against Odoo 20 and the modules next to this one;
+- compares every route with the routes of Odoo 20 core (a custom method under a core URL);
+- reports core methods patched from the module that Odoo 20 no longer uses;
 - looks for secrets.
 
 ### 4. Manual pass
@@ -274,7 +283,8 @@ $S/install_test.sh $MIG20_TARGET_ROOT/<project> <module>
   from its `t-if` (the page only fails when opened):
   `odoo-bin shell -d <db> --no-http < $S/qweb_if_chain_check.py`.
 - Run `-u <module>` once on the same database after the clean install: it catches data that is
-  not idempotent, `noupdate` records and XML IDs that changed model.
+  not idempotent, `noupdate` records and XML IDs that changed model. A database that already runs an
+  earlier 20 version needs its own test (`catch-up-and-upgrade.md`, part 2).
 - For every new kind of break you had to fix by hand, add a `scan.py` rule or check and a line in
   `lessons-learned.md`.
 
@@ -329,6 +339,9 @@ Whichever reviewer, check these in the migrated code:
 - `@api.depends` paths use the renamed fields, plus `depends_context('company')` where the value
   depends on the company;
 - `ondelete` of the module's Many2one fields kept as in the old version;
+- code that reads a one2many/many2many as a portal or restricted user: 20 returns an empty recordset
+  where 17 raised an AccessError (security-ir-access.md);
+- names that kept their name and changed their meaning (field-model-renames.md);
 - `ir.config_parameter` read with `sudo()` only for values that may be shown to the user;
 - `copy()` overrides keep no singleton logic (20 copies many records at once; python-orm.md).
 

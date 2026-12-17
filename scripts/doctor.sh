@@ -35,7 +35,7 @@ if [ -n "$ODOO20_SERVER" ] && _mig20_is_odoo20 "$ODOO20_SERVER"; then
     ok "Odoo 20 community at $ODOO20_SERVER"
     [ -f "$ODOO20_SERVER/odoo/cli/upgrade_code.py" ] && ok "upgrade_code tool present" || bad "odoo/cli/upgrade_code.py missing"
     git -C "$ODOO20_SERVER" status --porcelain >/dev/null 2>&1 \
-        && ok "community checkout is a git repo (lets run_upgrade_code.sh prove core stays untouched)" \
+        && ok "community checkout is a git repo, last commit $(git -C "$ODOO20_SERVER" log -1 --format='%h %cs') (keep it on the revision of the target server)" \
         || warn "community is not a git checkout: the 'core untouched' safety check is skipped"
 else
     bad "ODOO20_SERVER: no Odoo 20 checkout found. Set ODOO20_SERVER=/path/to/odoo (git clone -b 20.0 --depth 1 https://github.com/odoo/odoo)"

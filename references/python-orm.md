@@ -158,8 +158,18 @@ data stay queued for the cron if anything fails. Portal and webhook flows keep `
 | 20 | `stock.return.picking(.line)` wizards | `stock.picking.action_return`, `_create_return()`, `_prepare_return_*_default_values`; return moves start at quantity 0 (set each move's quantity) | B |
 | 20 | `crm.lead.action_set_lost` writing probability with the archive | archives, then writes `probability: 0` separately: lost-reacting `write` overrides check both | S |
 | 20 | `helpdesk.ticket.type`, `ticket_type_id` (enterprise) | removed | B |
+| 20 | `float_round(q, precision_rounding=uom.rounding)`, `float_compare(...)`, `float_is_zero(...)` with a unit | `uom.round(q)`, `uom.compare(a, b)`, `uom.is_zero(q)`: the `rounding` field is gone, every unit uses the 'Product Unit' precision | R (scan `uom-rounding`) |
+| 20 | `browse(ids)` where `ids` holds `None` or `False` (a NULL from raw SQL with a left join) | filter them out: `AssertionError: Invalid falsy real id`. `browse(None)` alone is still the empty recordset | R |
+| 20 | a computed domain in `fields.Binary` (17 core did it too) | `fields.Json`: a Binary raises "use BinaryValue instead of list" | R (scan `binary-domain`) |
+| 20 | `getattr(threading.current_thread(), 'testing', False)` to skip a commit in tests | `odoo.modules.module.current_test`: the attribute is never set, so the guard is off and the commit runs inside the tests | S (scan `thread-testing`) |
+| 20 | `mail.mail.process_email_queue(ids=None)` | `process_email_queue(email_ids=(), batch_size=1000)` | R |
+| 20 | `odoo.tools.escape_psql` | `odoo.tools.sql.escape_like_value` | W (scan `escape-psql`) |
 
 Other facts:
+- **Core methods patched from a module** (`CoreClass.method = my_function` at import time) raise
+  nothing when 20 no longer calls the method, or calls the one of a subclass: the feature is just
+  gone. List them (`grep -rnE "^[A-Z]\w+\.\w+ = "`), find what 20 calls now, and write a normal
+  `_inherit` or controller override. scan `monkeypatch-gone` finds the names 20 does not use at all.
 - **SQL-view models (`_auto = False`) need `_depends`**, or a search right after a write in the
   same transaction reads unflushed values.
 - **A literal `%` in an `odoo.tools.SQL` template is `%%`**, even inside an SQL comment.

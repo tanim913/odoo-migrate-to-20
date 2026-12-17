@@ -160,5 +160,13 @@ Each point was hit while comparing flows with the old version; check overrides a
 - **Delivery addresses need an email**: old addresses without one are sent back to the address form.
 - **`website_sale_subscription` clears `plan_id`** after a cart update when no line is recurring:
   routes that set a plan must keep a recurring product in the cart.
+- **The class `o_website_sale_checkout` moved to `<body>`**; the container is now
+  `.oe_website_sale.o_website_sale_checkout_container`. SCSS or JS on
+  `.oe_website_sale.o_website_sale_checkout` (both on one element) matches nothing.
+- **Overrides of `website.sale_get_order` that changed the cart** (its company, its warehouse) have
+  no place any more: the method is gone and the cart is `request.cart`. Do it in the cart, checkout
+  and payment controllers, before `super()`.
+- **`/my/invoices` cells have names** (`td[@name='invoice_amount']`, `td[@name='invoice_status']`):
+  an xpath on a position (`td[last()]`, `td[4]`) still resolves and lands in the wrong column.
 - **Shop grid markup:** products are `div.oe_product` columns, not `td.oe_product`; SCSS on the table
   stops matching. The visitor's grid/list toggle is gone (an editor option now): not a lost feature.

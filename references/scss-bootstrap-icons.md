@@ -71,8 +71,11 @@ Common mapping, each checked against icons_wishlist.txt at the time of writing (
 - Assets must compile. An SCSS error breaks the **whole bundle**.
 - `$o-social-colors` is removed in 20.
 - `web._assets_primary_variables` is the place for variable overrides.
-- Use Bootstrap 5 variables and CSS custom properties (`var(--bs-primary)`). BS4 mixins such as
-  `media-breakpoint-*` still exist.
+- Use Bootstrap 5 variables and CSS custom properties **without the `bs-` prefix**: Odoo compiles
+  Bootstrap with an empty `$variable-prefix`, on 17 as on 20, so it is `var(--primary)`,
+  `var(--body-bg)`, `--aspect-ratio`. `var(--bs-primary)` from the Bootstrap documentation is
+  undefined and the rule is dropped silently. (The data attributes keep it: `data-bs-toggle`.)
+- BS4 mixins such as `media-breakpoint-*` still exist.
 - Dark mode: `web.assets_web_dark` bundle.
 
 

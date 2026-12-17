@@ -49,11 +49,33 @@ per area. Always confirm the field in 20:
 | **20** | `sale.subscription.plan` | `billing_period_unit` | a unit added by a module (e.g. `day`) needs its own `_compute_billing_period_display` / `_compute_delivery_period_display`: the 20 computes raise on unknown units |
 | **20** | decimal precision | `'Product Unit of Measure'` | `'Product Unit'` (`digits='Product Unit'`). scan `precision-uom` |
 | **20** | `mail.message` tracking | `tracking_value_ids` / `mail.tracking.value` | gone from the message; tracking values are written at commit time (`mail.track.mixin`). In a rollback-only test check `record._track_get_fields()` instead of the message |
-| **20** | `uom.uom` | `rounding` | removed |
+| **20** | `uom.uom` | `rounding` | removed: `uom.round(q)`, `uom.compare(a, b)`, `uom.is_zero(q)`. scan `uom-rounding` |
+| **20** | `uom.category` model | – | removed: units are related through `relative_uom_id` |
+| **20** | `stock.scrap` model | – | `stock.move` with `is_scrap` and `scrap_reason_tag_ids` |
+| **20** | `stock.valuation.layer` model | `value`, `remaining_qty`, `remaining_value` | fields of `stock.move` (`stock_account`) |
+| **20** | `mrp.production` | `lot_producing_id` | `lot_producing_ids` (Many2many). scan `renamed-lot-producing` |
+| **20** | `crm.lead2opportunity.partner` wizard | – | `crm.lead.action_convert_to_opportunity()`; the mass wizard (`crm.lead2opportunity.partner.mass`) stays |
+| **20** | `payment.token` | `_get_available_tokens(...)` | `payment.provider._find_available_tokens(partner_id, ...)` |
+| **20** | `website`, `sale.order` (`website_sale_stock`) | `_get_warehouse_available()` | `sale.order._get_free_qty(product)`, `product.product._get_free_qty(warehouse_id=...)` |
 | **20** | `account.move` | `checked` | `review_state` |
 | **20** | `ir.actions.report` | `report_file` | removed; delete the field line |
 | **20** | `website.page` | `date_publish` | removed |
 | **20** | `sale.order` | `shop_warning` | removed (`_add_warning_alert`) |
+
+## Same name, other meaning (silent)
+
+Nothing fails here; the code just takes another path. Grep the module for each name.
+
+| Field or behaviour | Odoo 17 | Odoo 20 |
+|---|---|---|
+| `res.partner.commercial_partner_id` | a company is its own commercial partner, even with a parent company | always the top of the hierarchy: a subsidiary gives the group. Code that means "this company" needs its own walk up to the first `is_company` |
+| `stock.picking.type.sequence_code` | the bare code (`IN`, `OUT`) | the prefix of the sequence (`WH/IN/`). `sequence_code == 'IN'` is never true: compare `code` (`incoming`, `outgoing`, `internal`) or the picking type itself |
+| customer of a sale order | becomes a follower when the quotation is sent or confirmed | not a follower: mails that relied on it stop. Send them to the customer explicitly |
+| finished `mail.activity` | deleted (unless the type keeps it) | archived, with `feedback`: a search with `active_test=False`, and raw SQL, now find them |
+| `mail.activity.date_deadline` | changed by the form when the user picks another type | a stored compute on `activity_type_id`: code that writes the type also moves the deadline. Write both in one call |
+
+`scan.py` rule `model-missing` reports every model used in Python or XML that neither Odoo 20 nor a
+module next to this one defines.
 
 ## How to find more
 

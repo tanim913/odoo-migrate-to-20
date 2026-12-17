@@ -72,6 +72,15 @@ value is HTML that is not already an Html field or Markup: if so, wrap it in Pyt
 
 `${` is rendered literally in 15+, so the email shows `${object.name}`.
 
+- **`email_to` and `partner_to` are ignored by default.** `mail.template.use_default_to` is True on 20
+  unless the record says otherwise, and the mail then goes to the default recipients of the document.
+  A template with its own recipients needs `<field name="use_default_to" eval="False"/>`; templates
+  created in Python or by users too. Proven: a template with `email_to="fixed@example.com"` wrote to
+  the partner. scan `mail-template-default-to`.
+- **`t-field` on `<td>`, `<tr>`, `<table>`, `<li>`, ... fails when the template is rendered** (17 does
+  the same, but a report that was never printed hides it): `<td><span t-field="o.x"/></td>`.
+  scan `qweb-tfield-tag`.
+
 ## `t-call` attributes, scope and directives (server QWeb, Odoo 20)
 
 - **Every plain attribute of a `t-call` is a Python expression passed to the callee.** A leftover

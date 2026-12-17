@@ -61,7 +61,8 @@ Python 3.12+ or PostgreSQL 16+ (see [Requirements](#requirements)).
 /odoo-migrate-to-20 ~/work/odoo16/addons/my_module
 ```
 
-or just ask: *"migrate my_module from 16 to 20"*.
+or just ask: *"migrate my_module from 16 to 20"*, and later *"bring the latest 17 commits of my_module
+to 20"*.
 
 <details>
 <summary><b>For AI agents: "install this for my &lt;agent&gt;"</b></summary>
@@ -192,6 +193,11 @@ Beyond regular expressions, `scan.py`:
 - checks every name used through an Odoo module (`fields.X`, `models.X`, `api.X`, …) exists in Odoo 20,
   not only the import lines (`fields.datetime`, `models.NewId` were removed);
 - checks every external xmlid the module references against Odoo 20;
+- checks every model name used in Python and XML, so a removed model (`stock.scrap`, `uom.category`, …)
+  shows up before the install;
+- finds custom routes on a URL that Odoo 20 core serves, and core methods patched from the module that
+  Odoo 20 no longer uses;
+- finds mail templates whose own recipients Odoo 20 would ignore;
 - finds methods defined twice in one class (a rename can make one override replace another),
   `_login` overrides that drop `super()`, old `group_expand` signatures, computes that only assign
   `self._origin`, and views written under another module's XML ID (which break `-u` of that module);
@@ -323,13 +329,14 @@ To try the module, add the project folder to your Odoo 20 `addons_path`.
 | `scripts/install_test.sh` | install (and test) on a throwaway database, summarise problems and failure screenshots, drop the database (`--tags` re-runs one test) |
 | `scripts/smoke_test.py` | generate a browser smoke-test module (clickbot, website pages, flow tours) |
 | `scripts/xpath_check.py` | list every view locator Odoo 20 cannot apply, in one run, without installing the module (`odoo-bin shell`) |
+| `scripts/catchup.py` | the module is already migrated and the old version got new commits: merge them into the Odoo 20 code, three ways per file, and list what needs a hand (report only without `--apply`) |
 | `scripts/registry_check.py` | after the install: overrides of hooks removed from Odoo 20 (real MRO) and fields whose compute/inverse/search method does not exist (`odoo-bin shell`) |
 | `scripts/qweb_if_chain_check.py` | after the install: QWeb pages where an inherited view separated a `t-else`/`t-elif` from its `t-if` (the page fails only when opened; `odoo-bin shell`) |
 
-Knowledge lives in `references/`: 15 files on the upgrade tool, manifest, Python/ORM, field
+Knowledge lives in `references/`: 16 files on the upgrade tool, manifest, Python/ORM, field
 renames, controllers, views, QWeb/reports/mail, security, backend Owl 3, website interactions,
-website builder, website_sale/portal, SCSS/icons, tests and tours, and lessons learned from real
-migrations.
+website builder, website_sale/portal, SCSS/icons, tests and tours, later commits and database updates,
+and lessons learned from real migrations.
 
 The scripts also work on their own, without an agent:
 
